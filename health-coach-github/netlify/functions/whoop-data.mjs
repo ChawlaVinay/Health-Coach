@@ -9,8 +9,8 @@ const gj=async(p,tk)=>{const r=await fetch(B+p,{headers:{Authorization:'Bearer '
 const run=async tk=>{
 const cy=await gj('cycle?limit=7',tk);if(cy.s===401)return{unauth:1};if(!cy.j)return{err:'WHOOP cycle request failed (status '+cy.s+')'};
 const cyc=cy.j.records||[],cur=cyc[0];if(!cur)return{err:'WHOOP returned no cycle yet'};
-const [rc,rcCol,slCol]=await Promise.all([gj('cycle/'+cur.id+'/recovery',tk),gj('recovery?limit=7',tk),gj('activity/sleep?limit=7',tk)]);
-if([rc,rcCol,slCol].some(x=>x.s===401))return{unauth:1};
+const [rc,rcCol,slCol,wk]=await Promise.all([gj('cycle/'+cur.id+'/recovery',tk),gj('recovery?limit=7',tk),gj('activity/sleep?limit=7',tk),gj('activity/workout?limit=25',tk)]);
+if([rc,rcCol,slCol,wk].some(x=>x.s===401))return{unauth:1};
 const recs=(rcCol.j&&rcCol.j.records)||[],slps=((slCol.j&&slCol.j.records)||[]).filter(x=>!x.nap),cr=rc.j;
 let recState='none',R=null,recAt=null,older=null;
 if(cr){recState=cr.score_state==='SCORED'?'today':cr.score_state==='PENDING_SCORE'?'pending':'unscorable';recAt=cr.updated_at||cr.created_at||null;if(recState==='today')R=cr.score||null}
@@ -19,6 +19,7 @@ let S1=null,sleepEnd=null,sleepState='none';
 if(cr&&cr.sleep_id){const sl=await gj('activity/sleep/'+cr.sleep_id,tk);if(sl.s===401)return{unauth:1};if(sl.j&&sl.j.score){S1=sl.j.score;sleepEnd=sl.j.end||null;sleepState='linked'}}
 if(!S1){const f=slps.find(x=>x.score_state==='SCORED'&&x.score);if(f){S1=f.score;sleepEnd=f.end||null;sleepState='latest'}}
 return{connected:true,asOf:new Date().toISOString(),cycle:{id:cur.id,start:cur.start||null,end:cur.end||null},recState,recAt,sleepState,sleepEnd,older,
+wo:wk.j?(wk.j.records||[]).map(w=>{const c=w.score||{};return{id:String(w.id),n:w.sport_name||'activity',s:w.start,m:Math.round((new Date(w.end)-new Date(w.start))/6e4),st:r1(c.strain),hr:c.average_heart_rate??null,mx:c.max_heart_rate??null,kc:c.kilojoule!=null?Math.round(c.kilojoule/4.184):null,km:c.distance_meter?Math.round(c.distance_meter/10)/100:null}}):null,woErr:wk.j?null:wk.s,
 latest:{rec:R?R.recovery_score:null,hrv:R&&R.hrv_rmssd_milli!=null?Math.round(R.hrv_rmssd_milli):null,rhr:R?R.resting_heart_rate:null,sleepH:hrs(S1),sleepP:S1?S1.sleep_performance_percentage:null,strain:r1(cur.score&&cur.score.strain)},
 rec:recs.map(x=>({d:(x.created_at||'').slice(0,10),v:x.score?x.score.recovery_score:null})),
 hrv:recs.map(x=>x.score&&x.score.hrv_rmssd_milli!=null?Math.round(x.score.hrv_rmssd_milli):null),
